@@ -1,0 +1,10 @@
+# example
+Main:numberOfEvents = 2  ! comment
+111:mayDecay = off
+#Beams:beamA = p+
+Beams:beamA = 197Au
+Beams:beamB = 63Cu
+Beams:eLab = 10.7
+Beams:eCM = 7.7
+Beams:bmin = 1.0
+Beams:bmax = 3.4

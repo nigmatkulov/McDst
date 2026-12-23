@@ -15,7 +15,6 @@
 #include "TObject.h"
 #include "TString.h"
 #include "TLorentzVector.h"
-#include "TString.h"
 
 // Forward declarations
 class TString;
@@ -95,12 +94,23 @@ class McEvent : public TObject {
   void setStepTime(const double& time) { setStepT( time ); }
   /// Set comment
   void setComment(const char* comment)   { fComment = comment; }
-  /// Set number of participants
-  void setNpart(const int& npart)      { fNpart = (Short_t)npart; }
-  /// Set number of binary collisions
-  void setNcoll(const int& ncoll)      { fNcoll = (Short_t)ncoll; }
+  /// Set number of participants. Stored in 16 bits: values outside of
+  /// [-32768, 32767] are replaced by the nearest limit
+  void setNpart(const int& npart)      { fNpart = toShort(npart); }
+  /// Set number of binary collisions. Stored in 16 bits: large systems may
+  /// have more than 32767 collisions, then 32767 is stored
+  void setNcoll(const int& ncoll)      { fNcoll = toShort(ncoll); }
 
  private:
+  /// Limit a number to the range of Short_t (instead of wrapping around)
+  static Short_t toShort(int value) {
+    if ( value > std::numeric_limits<Short_t>::max() )
+      return std::numeric_limits<Short_t>::max();
+    if ( value < std::numeric_limits<Short_t>::min() )
+      return std::numeric_limits<Short_t>::min();
+    return (Short_t)value;
+  }
+
   /// Event number
   UInt_t fEventNr;
   /// Impact parameter (fm)

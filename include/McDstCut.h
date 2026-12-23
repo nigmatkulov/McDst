@@ -8,7 +8,7 @@
 
 // C++ headers
 #include <vector>
-#include <math.h>
+#include <cmath>
 
 // ROOT headers
 #include <TObject.h>
@@ -38,7 +38,7 @@ class McDstCut {
   /*
     Check parameters of the particle.
   */
-  bool isGoodParticle(const TLorentzVector &v, int pdg);
+  bool isGoodParticle(const TLorentzVector &v, int pdg) const;
 
  private:
   std::vector<int> pdgExclude;
@@ -49,7 +49,7 @@ class McDstCut {
   float etaCut[2];
   float ptCut[2];
 
-  bool checkExcludePdg(int pdg);
+  bool checkExcludePdg(int pdg) const;
 };
 
 #endif // #ifndef McDstCut_h

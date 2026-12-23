@@ -1,0 +1,16 @@
+Version: SMASH-3.4.2
+General:
+  Modus: Collider
+Modi:
+  Collider:
+    Projectile:
+      Particles: {2212: 79, 2112: 118}
+    Target:
+      Particles:
+        2212: 29
+        2112: 34
+    E_Kin: 1.23
+    Impact:
+      Range: [0.5, 4]
+      Sample: uniform
+particles: "# NAME: x"

@@ -1,23 +1,26 @@
 /**
  * Code is developed to build charged pion, kaons, proton and antiproton
  * spectra from mcDst files. It is designed to work in a standalone mode
- * to compile the code one should use prepared Makefile with the command:
+ * it is built by CMake together with the library, or with the Makefile in
+ * this directory with the command:
  * ```
  * make
- * '''
+ * ```
  * Do not forget to adjust path to ROOT and McDst packages, libraries
  * and set environment variables (including McDst).
  *
  * To run the code simply run next commands from the terminal:
  * ```
  * spectraFromMcDst inputFile outputFile.root
- * '''
+ * ```
  * For the input file one can use either fname.mcDst.root file or
  * a list of mcDst files with the .list or .lis extention.
  */
 
 // C++ headers
+#include <algorithm>
 #include <iostream>
+#include <iterator>
 #include <cmath>
 #include <vector>
 
@@ -50,13 +53,16 @@ int main(int argc, char *argv[]) {
     const char *fileName;
     const char *oFileName;
 
+    // Collision system of the analysed data. Change these numbers if you
+    // analyse other data
     int ABeam = 124;
     int ZBeam = 54;
     int ATarget = 184;
     int ZTarget = 74;
     double beamEkin = 3.0;
     double sNN = 3.02; // GeV
-    double y_beam = TMath::
+    // Rapidity of the beam in the laboratory frame
+    double y_beam = McUtils::yBeam_from_Ekin(beamEkin);
 
     double betaCM = McUtils::beta_from_Ekin(beamEkin, ABeam, ATarget);
     double yCM = McUtils::yCM_from_Ekin(beamEkin);
@@ -76,6 +82,10 @@ int main(int argc, char *argv[]) {
     }
     std::cout << " inputFileName : " << fileName << std::endl;
     std::cout << " outputFileName: " << oFileName << std::endl;
+    std::cout << " Assumed system: A=" << ABeam << " Z=" << ZBeam
+              << " on A=" << ATarget << " Z=" << ZTarget
+              << ", Ekin=" << beamEkin << " AGeV, sqrt(sNN)=" << sNN
+              << " GeV, y_beam=" << y_beam << ", y_CM=" << yCM << std::endl;
 
     McDstReader *myReader = new McDstReader(fileName);
     myReader->Init();
@@ -89,8 +99,10 @@ int main(int argc, char *argv[]) {
 
     std::cout << "Now I know what to read, Master!" << std::endl;
 
-    if (!myReader->chain()) {
-        std::cout << "No chain has been found." << std::endl;
+    if (!myReader->chain() || !myReader->tree()) {
+        std::cout << "No input data has been found." << std::endl;
+        delete myReader;
+        return -1;
     }
     Long64_t eventsInTree = myReader->tree()->GetEntries();
     std::cout << "eventsInTree: " << eventsInTree << std::endl;
@@ -193,6 +205,12 @@ int main(int argc, char *argv[]) {
     std::vector<TH1D*> hFreezeOutTimeLab;
     std::vector<TH1D*> hProperTimeLab;
     std::vector<TH1D*> hEtaLab;
+
+    // Every PDG code needs a name
+    if (pdgCodes.size() != particleNames.size()) {
+        std::cout << "pdgCodes and particleNames differ in length" << std::endl;
+        return -1;
+    }
 
     TH1D* hAbundance = new TH1D("hAbundance", "Particle Abundance;Particle;Entries", pdgCodes.size(), 0, pdgCodes.size());
     // hAbundance->Sumw2();
@@ -398,7 +416,8 @@ int main(int argc, char *argv[]) {
             int pdgCode = particle->pdg();
             double pt = particle->pt();
             double eta = particle->eta();
-            int charge = particle->charge();
+            // charge() is in units of |e|/3: here only "zero or not" matters
+            const bool isCharged = particle->charge() != 0;
             double rapidity = particle->momentum().Rapidity();
             double rapidityIntervalWidth = 2 * rapidityCut;
             double x = particle->x();
@@ -410,9 +429,9 @@ int main(int argc, char *argv[]) {
 
 
             // Calculate reference multiplicity
-            if (charge != 0 && pt > 0.3 && TMath::Abs(eta) < 1.0) {
+            if (isCharged && pt > 0.3 && TMath::Abs(eta) < 1.0) {
                 refMult++;
-            } // if ( charge != 0 && pt>0.15 && TMath::Abs(eta) < 0.5 )
+            } // if ( isCharged && pt>0.15 && TMath::Abs(eta) < 0.5 )
 
             // Fill distributions for all particles
             auto it = std::find(pdgCodes.begin(), pdgCodes.end(), pdgCode);
@@ -440,7 +459,8 @@ int main(int argc, char *argv[]) {
                 hEtaCMS[i]->Fill(eta);
 
                 // Fill spectrum if |rapidity| < 0.1
-                if (std::abs(rapidity) < rapidityCut) {
+                // (the weight contains 1/pT, therefore pT = 0 is skipped)
+                if (std::abs(rapidity) < rapidityCut && pt > 0) {
                     int bin = hPtSpectra[i]->FindBin(pt);
                     double binWidth = hPtSpectra[i]->GetBinWidth(bin);
                     double weight = 1.0 / (2. * TMath::Pi() * pt * rapidityIntervalWidth * binWidth);
@@ -496,7 +516,9 @@ int main(int argc, char *argv[]) {
     for (auto* h : hAcceptanceCMS) h->Write();
     for (auto* h : hEnergyImbalanceCMS) h->Write();
     for (auto* h : hMassImbalanceCMS) h->Write();
-    for (auto* h : hPtSpectra) { h->Scale(1./events2read); h->Write(); }
+    // Normalize per event (do not divide by zero for an empty input)
+    const double perEvent = (events2read > 0) ? 1. / events2read : 1.;
+    for (auto* h : hPtSpectra) { h->Scale(perEvent); h->Write(); }
     for (auto* h : hEnergyCMS) { h->Write(); }
     for (auto* h : hFreezeOutXYCMS) h->Write();
     for (auto* h : hFreezeOutZXCMS) h->Write();
@@ -519,7 +541,7 @@ int main(int argc, char *argv[]) {
     for (auto* h : hProperTimeLab) h->Write();
     for (auto* h : hEtaLab) h->Write();
 
-    hAbundance->Scale(1./events2read); hAbundance->Write();
+    hAbundance->Scale(perEvent); hAbundance->Write();
     oFile->Close();
 
     myReader->Finish();

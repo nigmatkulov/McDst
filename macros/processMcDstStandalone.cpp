@@ -6,10 +6,11 @@
  * Prerequisites:
  * - McDst directory
  * - CERN ROOT package
- * - g++ >= 4.8
- * - Makefile
+ * - a C++17 (or newer) compiler, the same standard as used to build ROOT
+ * - CMake or the Makefile
  *
- * First, the program must be compiled with the Makefile, with simple command in the bash shell:
+ * The program is built by CMake together with the library. It can also be
+ * compiled with the Makefile in this directory:
  * make
  *
  * Then the executable file processMcDstStandalone will be created. The current version of the program
@@ -43,14 +44,6 @@
 //_________________
 int main(int argc, char* argv[]) {
 
-// #if ROOT_VERSION_CODE >= ROOT_VERSION(6,0,0)
-//   R__LOAD_LIBRARY(libEG)
-//   R__LOAD_LIBRARY(libMcDst)
-// #else
-//   gSystem->Load("libEG");
-//   gSystem->Load("libMcDst.so");
-// #endif
-
   std::cout << "Hi! Lets do some physics, Master!" << std::endl;
 
   const char* fileName;
@@ -80,8 +73,10 @@ int main(int argc, char* argv[]) {
 
   std::cout << "Now I know what to read, Master!" << std::endl;
 
-  if( !myReader->chain() ) {
-    std::cout << "No chain has been found." << std::endl;
+  if( !myReader->chain() || !myReader->tree() ) {
+    std::cout << "No input data has been found." << std::endl;
+    delete myReader;
+    return -1;
   }
   Long64_t eventsInTree = myReader->tree()->GetEntries();
   std::cout << "eventsInTree: "  << eventsInTree << std::endl;

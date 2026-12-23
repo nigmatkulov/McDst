@@ -1,0 +1,163 @@
+# Continuous integration of McDst: build and test on Ubuntu, Fedora and macOS.
+#
+# The tests use only the small hand-written samples in tests/data.
+# No event generator is needed.
+
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to a branch stops the older run of the same branch
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Ubuntu. ROOT comes from conda-forge. Why not the other ways:
+  #  * official ROOT tarball: there is one for Ubuntu 26.04, but the file name
+  #    contains the ROOT and compiler versions (must be edited for each
+  #    release) and many system packages must be installed by hand;
+  #  * rootproject/root docker images: no Ubuntu 26.04 tag was found;
+  #  * conda-forge: one step, ROOT together with a matching compiler, cached,
+  #    and the same recipe keeps working when ROOT is updated.
+  ubuntu:
+    name: Ubuntu (CMake)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash -leo pipefail {0}   # activates the conda environment
+    steps:
+      - uses: actions/checkout@v7
+      - uses: mamba-org/setup-micromamba@v3
+        with:
+          environment-name: mcdst
+          create-args: >-
+            root compilers cmake make zlib
+          init-shell: bash
+          cache-environment: true
+      - name: Show versions
+        run: |
+          root-config --version
+          root-config --cflags
+      - name: Configure
+        run: cmake -S . -B build
+      - name: Build
+        run: cmake --build build --parallel "$(nproc)"
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+      - name: Install and run an installed converter
+        run: |
+          cmake --install build --prefix "$RUNNER_TEMP/mcdst"
+          "$RUNNER_TEMP/mcdst/bin/urqmd2mc" tests/data/urqmd34.f13 \
+            -o "$RUNNER_TEMP/smoke.mcDst.root"
+          test -s "$RUNNER_TEMP/smoke.mcDst.root"
+
+  # ---------------------------------------------------------------------------
+  # Fedora (latest release) in a container, with the ROOT packages of Fedora
+  fedora:
+    name: Fedora (CMake)
+    runs-on: ubuntu-26.04
+    container: fedora:latest
+    timeout-minutes: 45
+    steps:
+      # Before the checkout, so that it can use git.
+      # The "root" package contains the programs root and hadd;
+      # root-montecarlo-eg is the particle table (TDatabasePDG).
+      - name: Install packages
+        run: |
+          dnf -y install git-core gcc-c++ cmake make zlib-devel \
+            root root-hist root-physics root-genvector root-montecarlo-eg
+      - uses: actions/checkout@v7
+      - name: Show versions
+        run: |
+          root-config --version
+          root-config --cflags
+      - name: Configure
+        run: cmake -S . -B build
+      - name: Build
+        run: cmake --build build --parallel "$(nproc)"
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+      - name: Install and run an installed converter
+        run: |
+          cmake --install build --prefix "$RUNNER_TEMP/mcdst"
+          "$RUNNER_TEMP/mcdst/bin/urqmd2mc" tests/data/urqmd34.f13 \
+            -o "$RUNNER_TEMP/smoke.mcDst.root"
+          test -s "$RUNNER_TEMP/smoke.mcDst.root"
+
+  # ---------------------------------------------------------------------------
+  # macOS (Apple Silicon) with ROOT from Homebrew. CMake is already installed
+  macos:
+    name: macOS (CMake)
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install ROOT
+        run: brew install root
+      - name: Show versions
+        run: |
+          root-config --version
+          root-config --cflags
+      - name: Configure
+        run: cmake -S . -B build
+      - name: Build
+        run: cmake --build build --parallel "$(sysctl -n hw.ncpu)"
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+      - name: Install and run an installed converter
+        run: |
+          cmake --install build --prefix "$RUNNER_TEMP/mcdst"
+          "$RUNNER_TEMP/mcdst/bin/urqmd2mc" tests/data/urqmd34.f13 \
+            -o "$RUNNER_TEMP/smoke.mcDst.root"
+          test -s "$RUNNER_TEMP/smoke.mcDst.root"
+
+  # ---------------------------------------------------------------------------
+  # The Makefile is the second way to build: check that it still works
+  makefile:
+    name: Ubuntu (Makefile)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash -leo pipefail {0}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: mamba-org/setup-micromamba@v3
+        with:
+          environment-name: mcdst
+          create-args: >-
+            root compilers cmake make zlib
+          init-shell: bash
+          cache-environment: true
+      - name: Build library and converters
+        run: |
+          make -j "$(nproc)"
+          make -j "$(nproc)" converters
+      - name: Test
+        run: make test
+
+  # ---------------------------------------------------------------------------
+  # Memory errors and undefined behaviour in the readers of the generator files.
+  # This part of the code needs no ROOT, only g++ and zlib.
+  sanitizers:
+    name: Readers with sanitizers
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        run: |
+          g++ -std=c++17 -g -O1 -Wall -Wextra \
+            -fsanitize=address,undefined -fno-sanitize-recover=all \
+            -Iconverters tests/test_readers.cpp -lz -o test_readers
+      - name: Test
+        run: ./test_readers tests/data input

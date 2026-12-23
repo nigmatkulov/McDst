@@ -41,6 +41,10 @@ void McDst::print() {
 //________________
 void McDst::printEventInfo() {
   // Print event information
+  if( !event() ) {
+    std::cout << "No event found!" << std::endl;
+    return;
+  }
   event()->print();
 }
 

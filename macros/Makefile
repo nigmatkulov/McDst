@@ -1,53 +1,31 @@
-# Define C++ compiler
-CXX = g++
+# Build the analysis programs of this directory.
+# First build the library (CMake in ../build, or "make" in ..), then: make
 
-# Define linker
-LINKER = g++
-
-# Debug flag: either nothing or -ggdb
-DEBUGFLAG =
-
-# Opitmization flag
-OPTFLAG = -O2
+CXX = $(shell root-config --cxx)
 
 # Path to McDst (either absolute or relative)
 MCDSTPATH = ..
 
-# ROOT flag: -D__ROOT__
-ROOTFLAG =
+# root-config --cflags sets the C++ standard of ROOT: do not set another one
+CXXFLAGS = $(shell root-config --cflags) -I$(MCDSTPATH)/include -O2 -Wall -Wextra
 
-# Define C++ flags
-CXXFLAGS = $(shell root-config --cflags) -I. -I$(MCDSTPATH) $(OPTFLAG) -fPIC -Wall -pipe -std=c++11
-CXXFLAGS += $(DEBUGFLAG)
+# The library can be in ../build (CMake) or in .. (Makefile)
+LIBDIRS = $(abspath $(MCDSTPATH)/build) $(abspath $(MCDSTPATH))
+LIBS = $(addprefix -L,$(LIBDIRS)) $(addprefix -Wl$(comma)-rpath$(comma),$(LIBDIRS)) \
+       -lMcDst $(shell root-config --libs) -lEG
+comma := ,
 
-# Define libraries to be added
-LIBS = $(shell root-config --libs) -lEG
-LIBS += -L$(MCDSTPATH) -lMcDst
+PROGRAMS = processMcDstStandalone spectraFromMcDst
 
-# Define path to include directories
-INCS = $(shell root-config --incdir)
+all: $(PROGRAMS)
 
-# Linker flags
-LDFLAGS = $(shell root-config --cflags) -I. -I$(MCDSTPATH) $(OPTFLAG) -fPIC -Wall -pipe
+%: %.cpp
+	$(CXX) $(CXXFLAGS) $< -o $@ $(LIBS)
 
-all: processMcDstStandalone
+.PHONY: all clean distclean
 
-# Compile C++ files
-processMcDstStandalone: processMcDstStandalone.o
-	$(LINKER) $< $(LDFLAGS) $(LIBS) $(GLIBS) -o $@
-
-# Compile C++ files
-%.o: %.C
-	$(CXX) $(CXXFLAGS) -c -o $@ $<
-	@echo 'Compiling: $@ $<'
-
-# PHONY options
-.PHONY: clean distclean
-
-# Remove object files and dictionary
 clean:
-	rm -vf *.o
+	rm -f *.o
 
-# Remove object files, dictionary and library
-distclean:
-	rm -vf *.o processMcDstStandalone
+distclean: clean
+	rm -f $(PROGRAMS)
