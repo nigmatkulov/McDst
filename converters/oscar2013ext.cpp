@@ -1,4 +1,10 @@
 /*
+ * DEPRECATED: use smash2mc (smash2mc.cpp) to convert SMASH output.
+ * This old program stores the PDG codes of the mother particles as indices,
+ * reads only one output block per event and assumes fixed column positions.
+ * It is kept for reference only.
+ */
+/*
   vim:et:sw=2:
 
   Copyright (c) 2020 Nikita (sh1r4s3) Ermakov <sh1r4s3@mail.si-head.nl>

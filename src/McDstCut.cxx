@@ -62,7 +62,7 @@ void McDstCut::setPtHigh(float val) {
 }
 
 //_________________
-bool McDstCut::isGoodParticle(const TLorentzVector &v, int pdg) {
+bool McDstCut::isGoodParticle(const TLorentzVector &v, int pdg) const {
   if (v.Eta() > etaCut[0] && v.Eta() < etaCut[1] &&
       v.Pt() > ptCut[0] && v.Pt() < ptCut[1] &&
       checkExcludePdg(pdg) == false) {
@@ -72,8 +72,8 @@ bool McDstCut::isGoodParticle(const TLorentzVector &v, int pdg) {
 }
 
 //_________________
-bool McDstCut::checkExcludePdg(int pdg) {
-  for (std::vector<int>::iterator i = pdgExclude.begin(); i != pdgExclude.end(); ++i) {
+bool McDstCut::checkExcludePdg(int pdg) const {
+  for (std::vector<int>::const_iterator i = pdgExclude.begin(); i != pdgExclude.end(); ++i) {
     if (*i == pdg)
       return true;
   }

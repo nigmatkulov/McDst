@@ -1,15 +1,15 @@
-#!/bin/bash
+# Set up the environment for McDst. Use it with "source" (bash or zsh):
+#   source /path/to/McDst/mcdst_environment.sh
 
-# assuming that this macro is sitting at its original location,
-# its path can be used to set the mcDst enviroment
+# The directory of this file
+export MCDST="$(cd "$(dirname "${BASH_SOURCE:-$0}")" && pwd)"
 
-filnam=$BASH_SOURCE            # filename of this (sourced) macro
-absnam=`readlink -f $filnam`   # absolute filename
-pather=`dirname $absnam`       # path to the config directory
+# Programs and libraries: CMake puts them in build/, the Makefile in the
+# main directory and in converters/
+export PATH="${MCDST}/build:${MCDST}/converters:${PATH}"
+export LD_LIBRARY_PATH="${MCDST}/build:${MCDST}:${LD_LIBRARY_PATH}"
+export DYLD_LIBRARY_PATH="${MCDST}/build:${MCDST}:${DYLD_LIBRARY_PATH}"
+# Headers, used by ROOT when it reads McDst classes
+export ROOT_INCLUDE_PATH="${MCDST}/include:${ROOT_INCLUDE_PATH}"
 
-export MCDST=$pather
-
-export PATH=${MCDST}':'${PATH}
-export LD_LIBRARY_PATH=${MCDST}':'${LD_LIBRARY_PATH}
-
-echo MCDST = $MCDST
+echo MCDST = "$MCDST"

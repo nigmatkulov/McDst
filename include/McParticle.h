@@ -3,6 +3,16 @@
  * \brief Class that describes particle
  *
  * The class descibes particle properties such as momentum, PDG codes, etc...
+ *
+ * UNITS OF THE CHARGE - read this before using charge()!
+ *   charge()         returns units of |e|/3 (the convention of ROOT's
+ *                    TParticlePDG): pi+ gives +3, K- gives -3
+ *   electricCharge() returns units of e:     pi+ gives +1, K- gives -1
+ *
+ * INDICES (index, parent, children) are stored as unsigned 16-bit
+ * numbers. "No particle" (-1 when written) is read back as 65535 = kNoIndex.
+ * Note that files written by very old converters may contain 0 or arbitrary
+ * numbers where an index is not defined.
  */
 
 #ifndef McParticle_h
@@ -19,10 +29,16 @@
 #include "TParticlePDG.h"
 #include "TParticle.h"
 
+// McDst headers
+#include "McUtils.h"
+
 //_________________
 class McParticle : public TObject {
 
  public:
+  /// Value of an index that points to no particle (-1 stored in 16 bits)
+  static constexpr int kNoIndex = 65535;
+
   /// Default constructor
   McParticle();
   /// Constructor that takes parameters
@@ -64,12 +80,14 @@ class McParticle : public TObject {
   /// Return PDG code
   int pdg() const         { return fPdg; }
   /// Return particle status
-  int status() const      { return (int)fStatus; }
+  int status() const      { return (int)(signed char)fStatus; }
   /// Return parent index
   int parent() const      { return (int)fParent; }
   /// Return parent decay index
   int parentDecay() const { return (int)fParentDecay; }
-  /// Return index of the last collision partner
+  /// Return tag of the last interaction. For UrQMD it is the number of the
+  /// collision or decay minus 1. It is NOT the index of a particle: do not
+  /// use it as an argument of McDst::particle()
   int mate() const        { return (int)fMate; }
   /// Return decay index (-1 if not decayed)
   int decay() const       { return (int)fDecay; }
@@ -77,6 +95,11 @@ class McParticle : public TObject {
   int firstChild() const  { return (int)fChild[0]; }
   /// Return index of the second child
   int lastChild() const   { return (int)fChild[1]; }
+
+  /// True if the parent index points to a particle
+  bool hasParent() const   { return parent() != kNoIndex; }
+  /// True if the first child index points to a particle
+  bool hasChildren() const { return firstChild() != kNoIndex; }
   /// Return px (GeV/c)
   double px() const       { return (double)fPx; }
   /// Return py (GeV/c)
@@ -90,26 +113,37 @@ class McParticle : public TObject {
   double pt() const
   { return TMath::Sqrt( px()*px() + py()*py() ); }
   double phi() const      { return TMath::ATan2( py(), px() ); }
-  /// Return mass according to the PDG code (GeV/c^2)
-  double pdgMass() const { 
-    return ( TDatabasePDG::Instance()->GetParticle( fPdg ) ) ?
-      TDatabasePDG::Instance()->GetParticle( fPdg )->Mass() : -999.; }
+  /// True if ROOT (TDatabasePDG) knows the PDG code of this particle
+  bool isKnownToRoot() const { return particleInfo() != nullptr; }
+  /// Return mass according to the PDG code (GeV/c^2),
+  /// or -999 if ROOT does not know the code
+  double pdgMass() const {
+    const TParticlePDG* info = particleInfo();
+    return info ? info->Mass() : -999.; }
   /// Return mass according to the generator
   double mass() const     { return momentum().M(); }
-  /// Return charge
-  double charge() const { 
-    return ( TDatabasePDG::Instance()->GetParticle( fPdg ) ) ?
-      TDatabasePDG::Instance()->GetParticle( fPdg )->Charge() : 0; }
+  /// Return charge in units of |e|/3 (NOT in units of e!), the convention of
+  /// ROOT. For codes unknown to ROOT it is computed from the PDG code.
+  /// See also electricCharge()
+  double charge() const {
+    const TParticlePDG* info = particleInfo();
+    return info ? info->Charge() : 3 * McUtils::chargeFromPdg(fPdg); }
+  /// Return charge in units of e. Computed from the digits of the PDG code:
+  /// fast (no table lookup) and defined for all codes
+  int electricCharge() const { return McUtils::chargeFromPdg(fPdg); }
   /// Return energy of the particle (GeV)
   double energy() const   { return (double)fE; }
   /// Return energy (GeV)
   double e() const        { return energy(); }
-  /// Calculate particle energy using PDG mass
-  double pdgEnergy() const
-  { return TMath::Sqrt( ptot()*ptot() + pdgMass()*pdgMass() ); }
+  /// Calculate particle energy using PDG mass. If ROOT does not know the
+  /// code (no mass available), the energy from the generator is returned
+  double pdgEnergy() const {
+    const TParticlePDG* info = particleInfo();
+    if ( !info ) return energy();
+    return TMath::Sqrt( ptot()*ptot() + info->Mass()*info->Mass() ); }
   /// Return energy (GeV)
   double pdgE() const     { return pdgEnergy(); }
-  /// Return pseudorapidity
+  /// Return pseudorapidity. For pT = 0 ROOT returns +-1e11 with a warning
   double eta() const      { return momentum().Eta(); }
   /// Return pseudorapidity
   double pseudoRapidity() const { return momentum().Eta(); }
@@ -132,10 +166,17 @@ class McParticle : public TObject {
   /// Set four-coordinate to the pos vector
   void position(TLorentzVector& pos) const
   { pos.SetXYZT( fX, fY, fZ, fT); }
-  /// Return space-time rapidity
-  double etaS() const
-  { return 0.5 * TMath::Log( (fT + fZ) / (fT - fZ) ); }
-  /// Return proper time (fm/c)
+  /// Return space-time rapidity 0.5 ln((t+z)/(t-z)).
+  /// It is defined only inside the light cone, |z| < t. On the forward light
+  /// cone (z = t > 0) the result is +infinity; for other |z| >= |t| it is
+  /// -infinity or "not a number" (NaN). Check with std::isfinite()
+  double etaS() const {
+    if ( fT == fZ ) {   // avoid the division by zero
+      return ( fZ > 0 ) ? std::numeric_limits<double>::infinity()
+                        : std::numeric_limits<double>::quiet_NaN();
+    }
+    return 0.5 * TMath::Log( (fT + fZ) / (fT - fZ) ); }
+  /// Return proper time (fm/c), or -0.5 outside the light cone (|z| >= |t|)
   double tau() const
   { return ( ( fT*fT > fZ*fZ) ) ? TMath::Sqrt( fT*fT - fZ * fZ ) : -0.5; }
 
@@ -151,9 +192,11 @@ class McParticle : public TObject {
   void setPdg(const int& pdg)       { fPdg = pdg; }
   /// Set status
   void setStatus(const int& status)
-  { if ( status <= std::numeric_limits<char>::min() ) { fStatus = std::numeric_limits<char>::min(); }
-    else if ( status >= std::numeric_limits<char>::max() ) { fStatus = std::numeric_limits<char>::max(); }
-    else { fStatus = (Char_t)status; } }
+  { // The type "char" has a sign on some computers (Intel, Mac) and has no
+    // sign on others (ARM Linux). "signed char" is the same everywhere
+    const int low = std::numeric_limits<signed char>::min();    // -128
+    const int high = std::numeric_limits<signed char>::max();   //  127
+    fStatus = (Char_t)( status < low ? low : ( status > high ? high : status ) ); }
   /// Set parent index
   void setParent(const int& parent)
   { fParent = ( ( parent > std::numeric_limits<unsigned short>::max() ) ?
@@ -162,7 +205,7 @@ class McParticle : public TObject {
   void setParentDecay(const int& parentDecay)
   { fParentDecay = ( ( parentDecay > std::numeric_limits<unsigned short>::max() ) ?
 		                 std::numeric_limits<unsigned short>::max() : (UShort_t)parentDecay ); }
-  /// Set index of the last collision partner
+  /// Set tag of the last interaction (see mate())
   void setMate(const int& mate)
   { fMate = ( (mate > std::numeric_limits<unsigned short>::max() ) ?
 	            std::numeric_limits<unsigned short>::max() : (UShort_t)mate ); }
@@ -213,6 +256,11 @@ class McParticle : public TObject {
   { fX=(Float_t)pos.X(); fY=(Float_t)pos.Y(); fZ=(Float_t)pos.Z(); fT=(Float_t)pos.T(); }
 
  private:
+  /// Entry of this particle in ROOT's particle table; nullptr if unknown.
+  /// The search takes time, so call it only once per method
+  TParticlePDG* particleInfo() const
+  { return TDatabasePDG::Instance()->GetParticle( fPdg ); }
+
   /// Index of this particle
   UShort_t fIndex;
   /// PDG code
@@ -223,7 +271,7 @@ class McParticle : public TObject {
   UShort_t fParent;
   /// Parent decay index
   UShort_t fParentDecay;
-  /// Index of the last collision partner
+  /// Tag of the last interaction (see mate())
   UShort_t fMate;
   /// Decay index (-1 if not decayed)
   Short_t fDecay;

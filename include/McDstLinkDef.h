@@ -1,10 +1,11 @@
-#ifdef __CINT__
+#if defined(__CINT__) || defined(__CLING__)
 
 #pragma link off all globals;
 #pragma link off all classes;
 #pragma link off all functions;
 
-#pragma link C++ class McRun+;
+// '-' means that the Streamer is written by hand (see McRun.cxx)
+#pragma link C++ class McRun-;
 #pragma link C++ class McEvent+;
 #pragma link C++ class McParticle+;
 #pragma link C++ class McPIDConverter+;

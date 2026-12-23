@@ -23,17 +23,13 @@ McEvent::McEvent() : TObject(),
 }
 
 //_________________
-McEvent::McEvent(const McEvent& right) : TObject() {
+McEvent::McEvent(const McEvent& right) : TObject(),
+		     fEventNr(right.fEventNr), fB(right.fB), fPhi(right.fPhi),
+		     fNes(right.fNes), fStepNr(right.fStepNr),
+		     fStepT(right.fStepT), fComment(right.fComment),
+		     fNpart(right.fNpart), fNcoll(right.fNcoll) {
   // Copy constructor
-  fEventNr  = right.fEventNr;
-  fB        = right.fB;
-  fPhi      = right.fPhi;
-  fNes      = right.fNes;
-  fStepNr   = right.fStepNr;
-  fStepT    = right.fStepT;
-  fComment  = right.fComment;
-  fNpart    = right.fNpart;
-  fNcoll    = right.fNcoll;
+  /* empty */
 }
 
 //_________________
@@ -54,26 +50,15 @@ void McEvent::print() const {
             << "Time step number           : " << fStepNr << std::endl
             << "Time of the time step (fm) : " << fStepT << std::endl
             << "Comment                    : " << fComment << std::endl
-	    << "Number of participants     : \n" << fNpart << std::endl
+	    << "Number of participants     : " << fNpart << std::endl
 	    << "Number of bin. collisions  : " << fNcoll << std::endl
 	    << "---------------------------------------------" << std::endl;
 }
 
 //_________________
-void McEvent::Print( Option_t* option __attribute__((unused)) ) const {
-  // Print data members to the standard output
-  std::cout << "---------------------------------------------" << std::endl
-            << "-I-                 Event                 -I-" << std::endl
-            << "Event number               : " << fEventNr << std::endl
-            << "Impact parameter (fm)      : " << fB << std::endl
-            << "Reaction plane angle (rad) : " << fPhi << std::endl
-            << "Number of time steps       : " << fNes << std::endl
-            << "Time step number           : " << fStepNr << std::endl
-            << "Time of the time step (fm) : " << fStepT << std::endl
-            << "Comment                    :\n" << fComment << std::endl
-	    << "Number of participants     : " << fNpart << std::endl
-	    << "Number of bin. collisions  : " << fNcoll << std::endl
-	    << "---------------------------------------------" << std::endl;
+void McEvent::Print( Option_t* /*option*/ ) const {
+  // ROOT calls the method with the capital letter; do the same as print()
+  print();
 }
 
 //_________________
@@ -82,13 +67,11 @@ void McEvent::setParameters(const Int_t& eventNr, const Double_t& b,
 			    const Int_t& stepNr, const Double_t& stepT,
 			    const char* comment) {
   // Set the event parameters
-  fEventNr = (UInt_t)eventNr;
-  fB = (Float_t)b;
-  fPhi = (Float_t)phi;
-  fNes = ( ( nes > std::numeric_limits<unsigned short>::max() ) ?
-	   std::numeric_limits<unsigned short>::max() : (UShort_t)nes );
-  fStepNr = ( ( stepNr > std::numeric_limits<unsigned short>::max() ) ?
-	      std::numeric_limits<unsigned short>::max() : (UShort_t)stepNr ) ;
-  fStepT = (Float_t)stepT;
-  fComment = comment;
+  setEventNr(eventNr);
+  setB(b);
+  setPhi(phi);
+  setNumberOfSteps(nes);
+  setStepNr(stepNr);
+  setStepT(stepT);
+  setComment(comment);
 }

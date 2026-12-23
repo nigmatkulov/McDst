@@ -4,6 +4,9 @@
  * analyseMcDst.C is an example of reading McDst format.
  * One can use either uDst file or a list of mcDst files (inFile.lis or
  * inFile.list) as an input, and preform physics analysis
+ *
+ * Run it from the macros directory (ROOT 6):
+ *   root -l -b -q 'analyseMcDst.C("input.mcDst.root", "output.root")'
  */
 
 // C++ headers
@@ -19,12 +22,22 @@
 #include "TH2.h"
 #include "TMath.h"
 
+// The library and the headers are found relative to the macros directory:
+// run ROOT from there. CMake puts the library in ../build, make in ..
+#ifndef __ACLIC__   // these lines are for the interpreter, not for the compiler
+R__ADD_INCLUDE_PATH(../include)
+R__ADD_LIBRARY_PATH(../build)
+R__ADD_LIBRARY_PATH(..)
+R__LOAD_LIBRARY(libEG)
+R__LOAD_LIBRARY(libMcDst)
+#endif
+
 // McDst headers
-#include "../McDstReader.h"
-#include "../McDst.h"
-#include "../McEvent.h"
-#include "../McParticle.h"
-#include "../McRun.h"
+#include "../include/McDstReader.h"
+#include "../include/McDst.h"
+#include "../include/McEvent.h"
+#include "../include/McParticle.h"
+#include "../include/McRun.h"
 
 // inFile - is a name of name.uDst.root file or a name
 //          of a name.lis(t) files that contains a list of
@@ -34,12 +47,6 @@ void analyseMcDst(const Char_t *inFile = "../test.mcDst.root",
 		  const Char_t *oFileName = "oProcTest.root") {
 
   std::cout << "Hi! Lets do some physics, Master!" << std::endl;
-
-#if ROOT_VERSION_CODE >= ROOT_VERSION(6,0,0)
-  R__LOAD_LIBRARY(../libMcDst)
-#else
-    gSystem->Load("../libMcDst.so");
-#endif
 
   McDstReader* myReader = new McDstReader(inFile);
   myReader->Init();
@@ -53,8 +60,10 @@ void analyseMcDst(const Char_t *inFile = "../test.mcDst.root",
 
   std::cout << "Now I know what to read, Master!" << std::endl;
 
-  if( !myReader->chain() ) {
-    std::cout << "No chain has been found." << std::endl;
+  if( !myReader->chain() || !myReader->tree() ) {
+    std::cout << "No input data has been found." << std::endl;
+    delete myReader;
+    return;
   }
   Long64_t eventsInTree = myReader->tree()->GetEntries();
   std::cout << "eventsInTree: "  << eventsInTree << std::endl;
@@ -86,9 +95,11 @@ void analyseMcDst(const Char_t *inFile = "../test.mcDst.root",
   Int_t eventCounter = 0;
   Int_t hundredIter = 0;
 
-  // Run info
-  hSqrtSnn->Fill( myReader->run()->nnSqrtS() );
-  myReader->run()->print();
+  // Run info (a file may have none)
+  if( myReader->run() ) {
+    hSqrtSnn->Fill( myReader->run()->nnSqrtS() );
+    myReader->run()->print();
+  }
 
   // Loop over events
   for(Long64_t iEvent=0; iEvent<events2read; iEvent++) {

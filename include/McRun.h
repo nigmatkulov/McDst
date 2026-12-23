@@ -4,6 +4,14 @@
  *
  * The McRun class describes collision parameters such
  * as projectile and target (A,Z), momentum, etc...
+ *
+ * One McRun object with the name "run" is stored in each mcDst.root file.
+ * When files are merged with hadd, ROOT calls McRun::Merge(), which adds up
+ * the numbers of events and warns if the runs are different (for example,
+ * different nuclei or energies).
+ *
+ * The class has a hand-written Streamer(). Please read the comment in
+ * McRun.cxx before you change the data members.
  */
 
 #ifndef McRun_h
@@ -15,6 +23,9 @@
 // ROOT headers
 #include "TNamed.h"
 #include "TString.h"
+
+// Forward declarations
+class TCollection;
 
 //_________________
 class McRun : public TNamed {
@@ -35,6 +46,15 @@ class McRun : public TNamed {
   /// Print run info
   void Print(Option_t* option = "") const;
 
+  /// Merge other runs into this one. Called by hadd.
+  /// Returns the total number of events, or -1 in case of an error
+  Long64_t Merge(TCollection* runs);
+  /// Compare the collision setup (generator, nuclei, momenta, impact
+  /// parameter range...) with another run. Numbers of events and comments
+  /// are not compared. Returns names of the parameters that are different,
+  /// separated by commas; empty string means that the setups are the same
+  TString differences(const McRun& other) const;
+
   /// Proton mass (GeV/c^2)
   static Double_t mProtMass;
   /// Neutron mass (GeV/c^2)
@@ -47,11 +67,11 @@ class McRun : public TNamed {
   //
 
   /// Return generator name
-  void generator(TString& gen)       { gen = fGenerator; }
+  void generator(TString& gen) const { gen = fGenerator; }
   /// Return comment
-  void comment(TString& cmnt)        { cmnt = fComment; }
+  void comment(TString& cmnt) const  { cmnt = fComment; }
   /// Return decayer name
-  void decayer(TString& dec)         { dec = fDecayer; }
+  void decayer(TString& dec) const   { dec = fDecayer; }
   /// Return number of nucleons in the projectile
   Int_t aProj() const                { return (Int_t)fAProj; }
   /// Return number of protons in the projectile
@@ -97,11 +117,9 @@ class McRun : public TNamed {
   // Setters
   //
 
-  /// Set amount of event that was requested
+  /// Set number of events (negative values are replaced by 0)
   void setNEvents(const Int_t& nEvents)
-  { if (nEvents<0) {fNEvents=0;}
-    else { fNEvents = ( (nEvents > std::numeric_limits<int>::max() ) ?
-			                  std::numeric_limits<unsigned int>::max() : (UInt_t)nEvents ); } }
+  { fNEvents = (nEvents < 0) ? 0 : (UInt_t)nEvents; }
   /// Set momentum of the projectile
   void setPProj(const Double_t& pProj)    { fPProj = (Float_t)pProj; }
   /// Set generator name

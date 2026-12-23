@@ -1,103 +1,159 @@
 # McDst
 
-Data format (DST) for a Monte Carlo event generator output using ROOT package.
-The McDst set of classes (that can be compiled to the library) allows to store and work with *filename.mcDst.root* files or with a list (*filename.lis* or *filename.list*) of such files.
+McDst is a small data format (DST) for the output of Monte Carlo event
+generators of heavy-ion collisions. It is based on [CERN ROOT](https://root.cern).
 
-Brief description of how to compile and run the analysis over mcDst on your machine.
+- Converters read the text output of a generator and write `name.mcDst.root`.
+- A small library (`libMcDst`) reads these files: single files or lists of files.
+- One analysis code then works for all generators.
 
-## Installation
-You can build McDst using either CMake or the provided Makefile.
+## Documentation
 
-### Using CMake
+| Document | Content |
+|---|---|
+| [docs/FORMAT.md](docs/FORMAT.md) | what is stored in a file, units, special values, backward compatibility |
+| [docs/CONVERTERS.md](docs/CONVERTERS.md) | how to prepare and convert the output of each generator |
+| [docs/EXAMPLES.md](docs/EXAMPLES.md) | commented analysis examples |
+| [CHANGELOG.md](CHANGELOG.md) | what changed, and what to do with old files |
 
-1. Ensure you have CMake and ROOT installed.
-2. From the project root directory, create a build directory and run CMake:
+## Five-minute start
 
-    ```sh
-    mkdir build
-    cd build
-    cmake ..
-    make
-    ```
+### 1. Requirements
 
-3. The shared library `libMcDst.so` will be generated in the `build` directory.
+- CERN ROOT 6 (the command `root-config --version` must work)
+- a C++ compiler for C++17 or newer (the same standard as used to build ROOT)
+- CMake 3.16 or newer (or `make`)
+- zlib (the converters read `.gz` files)
 
-### Using Makefile
+macOS (Homebrew; first install the Xcode command line tools):
 
-1. Ensure ROOT is installed and available in your environment.
-2. Navigate to the `mcdst` directory and run:
-
-    ```sh
-    make
-    ```
-
-3. The shared library `libMcDst.so` will be created in the same directory.
-
-Choose either method based on your preference or system requirements.
-
-
-
-### Troubleshooting
-
-If you have some errors during the compilation either try to fix it yourself of contact the McDst maintainer.
-
-## Processing mcDst
-
-There are three ROOT macroses with example of how to perform a simple analysis using McDst. They are stored in the **mcdst/macros** directory and called: *analyseMcDst.C*, *runProcessing.C*, and *analyseWithBranches.C*.
-
-Lets assume that one has and input file(s) *InputFile* with a *name.mcDst.root* or a list of mcDst files, called *name.lis(t)*, and McDst is compiled (i.e. the *libMcDst.so* library exists).
-
-There are 2 possible processing scenarios of using McDst library and classes depending on the ROOT version:
-
-### ROOT 5:
-
-One should run ROOT from the terminal:
-
-```
-[myterm]> root runProcessing.C\(\"InputFile\",\"oFileName\"\)
+```sh
+xcode-select --install
+brew install root cmake
 ```
 
-Aforementioned will load *libMcDst.so*, compile and run *runProcessing.C*. After the processing will be finished, it will remove dictionary and library created by ACLiC.
+Fedora:
 
-### ROOT 6:
-
-Since ROOT 6 does not have CINT there is some extra flexibility on how to analyze the data. The first one is listed above. The second option is to run the *analyseMcDst.C* macro directly.
-
-Either from the terminal:
-
-```
-root runProcessing.C\(\"InputFile\",\"oFileName\"\)
+```sh
+sudo dnf install gcc-c++ cmake make zlib-devel root root-hist root-physics root-genvector root-montecarlo-eg
 ```
 
-Or from the root session:
+Ubuntu: get ROOT from [root.cern/install](https://root.cern/install/) (for
+example with conda-forge, as our automatic tests do):
 
-```
-[myterm]> root
-root [0].x runProcessing.C("InputFile","oFileName")
-```
-
-### Simple Processing
-
-The other possibility is not to use **McDst** classes, but read *filename.mcDst.root* files as regular ROOT TTree. The macros *analyseWithBranches.C* shows an example of doing it.
-
-## Conversion to McDst
-
-There are various MC generators used in the field. To convert their output one can convert it to the McDst format via special tiny C++ programs (e.g., urqmd2mc.cpp). To do it, one needs to compile an executable file:
-
-```
-make converters
+```sh
+conda create -n mcdst -c conda-forge root compilers cmake make zlib
+conda activate mcdst
 ```
 
-To run the converter, the MCDST environment variable should be added to PATH and LD_LIBRARY_PATH. One can do it either by calling a shell script (mcdst_environment.bash) which will define the variable for the current session:
+### 2. Build
+
+Run these commands in the McDst directory:
+
+```sh
+cmake -S . -B build
+cmake --build build -j
+source mcdst_environment.sh    # sets MCDST, PATH and library paths (bash or zsh)
+```
+
+Run the `source` command again in each new terminal.
+
+Without CMake: `make`, then `make converters`.
+
+### 3. Convert
+
+```sh
+urqmd2mc test.f13              # UrQMD 3.4; creates test.mcDst.root
+urqmd2mc test.f13 1000         # only the first 1000 events
+```
+
+All converters have the same options:
 
 ```
-source mcdst_environment.sh
+PROGRAM INPUT [NEVENTS] [-o OUTPUT] [--config FILE] [--keep-elastic]
 ```
 
-or by hands to the environment.
+`INPUT` may be compressed (`.gz`). `-h` prints all options.
 
-After the environment variable is added one can run the converter.
+| Program | Generator | Input | Built |
+|---|---|---|---|
+| `urqmd2mc` | UrQMD 3.x (3.4) | ftn13 or ftn14 | always |
+| `urqmd40_2mc` | UrQMD 4.x (4.0) | ftn13 or ftn14 | always |
+| `smash2mc` | SMASH | OSCAR2013 (Extended) particle list | always |
+| `jam2mc` | JAM2 | `phase.dat` or `phase.dat.gz` | always |
+| `pythia8gen` | PYTHIA 8 (generates events) | PYTHIA settings | `cmake -DMCDST_WITH_PYTHIA8=ON` |
+| `hijing2mc` | HIJING | | not built: needs STAR software |
+
+Details: [docs/CONVERTERS.md](docs/CONVERTERS.md).
+
+### 4. Merge files
+
+```sh
+hadd all.mcDst.root part1.mcDst.root part2.mcDst.root
+```
+
+`hadd` must find the McDst library (run `source mcdst_environment.sh` first).
+The numbers of events are added. If the runs differ (for example, other nuclei
+or energy), you get a warning and the description of the first file is kept.
+
+Instead of merging, you can write the file names into a list file
+(`files.list` or `files.lis`, one name per line). Note that `run()` then
+describes only the first file, including its number of events.
+
+### 5. Analyse
+
+```sh
+./build/processMcDstStandalone test.mcDst.root histograms.root
+```
+
+or, with a ROOT macro:
+
+```sh
+cd macros
+root -l -b -q 'analyseMcDst.C("../test.mcDst.root","histograms.root")'
+```
+
+The macro `macros/analyseWithBranches.C` reads a file without the McDst
+library. More examples: [docs/EXAMPLES.md](docs/EXAMPLES.md).
+
+Careful: `particle->charge()` is in units of |e|/3 (the ROOT convention).
+Use `particle->electricCharge()` for units of e.
+
+## Tests
+
+```sh
+cmake -S . -B build
+cmake --build build -j
+ctest --test-dir build --output-on-failure
+```
+
+With the Makefile: `make test`. The tests use small hand-written samples from
+`tests/data`. The automatic tests on GitHub are in `.github/workflows/ci.yml`.
+
+No event generator is needed to build or to test McDst.
 
 ## Troubleshooting
 
-For any questions or with any suggestions please contact the package maintainer.
+| Problem | What to do |
+|---|---|
+| `hadd` prints `object of class TNamed read too many bytes` | You use an old McDst library. Rebuild McDst, then merge the **original** files again. A file merged with the old library has a spoiled run header (its events are fine). |
+| `hadd` prints `Merging DIFFERENT runs!` | The files were made with different settings. Check that you really want to mix them. |
+| `hadd` cannot merge `McRun` or does not know the class | Run `source mcdst_environment.sh` in this terminal. |
+| `cannot find the particle table` | Set the variable: `export MCDST=/path/to/McDst`, or use `--table FILE`. |
+| macOS: `Library not loaded` or `libMcDst` not found | Run `source mcdst_environment.sh` (it sets `DYLD_LIBRARY_PATH`). macOS removes `DYLD_*` variables when a system program such as `/bin/bash` starts, so set them inside your scripts. |
+| ROOT cannot find `McRun.h` or other headers | `export ROOT_INCLUDE_PATH=$MCDST/include` |
+| `this file was written by UrQMD ...` | Use `urqmd2mc` for UrQMD 3.x and `urqmd40_2mc` for UrQMD 4.x. |
+| Warning about unknown particle codes, PDG = 0 | The code is not in the table. The warning lists `ityp` and charge. Add a line to the table in `input/` or report it. |
+| `pdgMass()` returns -999 | ROOT does not know this PDG code. Check with `isKnownToRoot()`. `electricCharge()` still works. |
+| CMake does not find ROOT | `source /path/to/root/bin/thisroot.sh` |
+
+## Contact
+
+For any questions or with any suggestions please contact the package
+maintainer. If you have errors during the compilation, either try to fix them
+yourself or contact the McDst maintainer.
+
+## Licence
+
+GNU General Public License, version 3. See [LICENSE](LICENSE). Some files have
+their own licence note at the top (MIT).

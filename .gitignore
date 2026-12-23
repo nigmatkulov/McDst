@@ -1,12 +1,35 @@
+# Libraries, objects and ROOT dictionaries
 *.so
+*.dylib
 *.o
+*.d
+*.pcm
+*.rootmap
+McDst_Dict.C
+McDst_Dict.cxx
+
+# Data files
 *.f13
 *.f14
 *.root
-*.d
+# ... but the small hand-written test samples are part of the repository
+!tests/data/*
+
+# Build directories
 build/
-oscar2013ext
-puthia8gen
-urqmd2mc
-McDst_Dict.C
-McDst_Dict_rdict.pcm
+
+# Programs built by the Makefiles
+converters/urqmd2mc
+converters/urqmd40_2mc
+converters/smash2mc
+converters/jam2mc
+converters/pythia8gen
+converters/oscar2013ext
+tests/test_readers
+tests/test_mcdst
+macros/processMcDstStandalone
+macros/spectraFromMcDst
+
+# ACLiC products of ROOT macros
+macros/*_C.*
+macros/*_C_ACLiC_*
